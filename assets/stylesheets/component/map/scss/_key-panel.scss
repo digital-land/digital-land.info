@@ -53,7 +53,11 @@
   min-height: 24px;
   padding: 0;
   border: 0;
-  background: transparent;
+  background-color: transparent;
+  background-image: url("/static/images/close.svg");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 14px;
   cursor: pointer;
 
   &:focus {
