@@ -357,3 +357,41 @@ def test_get_os_map_resource_uses_split_connect_and_read_timeouts():
 
     connect_timeout, read_timeout = upstream_get.call_args.kwargs["timeout"]
     assert connect_timeout < read_timeout
+
+
+def test_get_os_map_resource_retries_once_on_dropped_connection():
+    """
+    A pooled keep-alive connection closed by OS while idle is retried once
+    on a fresh connection rather than surfacing as a 502.
+    """
+    upstream_response = Mock(ok=True, status_code=200, content=b"tile")
+    upstream_response.headers = {"content-type": "application/x-protobuf"}
+
+    with patch.object(
+        os_map_proxy, "_get_cached_os_token", return_value="token"
+    ), patch.object(
+        os_map_proxy._session,
+        "get",
+        side_effect=[
+            os_map_proxy.requests.ConnectionError("Remote end closed connection"),
+            upstream_response,
+        ],
+    ) as upstream_get:
+        response = get_os_map_resource(fake_request(), TILE_PATH)
+
+    assert response.status_code == 200
+    assert upstream_get.call_count == 2
+
+
+def test_get_os_map_resource_does_not_retry_timeouts():
+    with patch.object(
+        os_map_proxy, "_get_cached_os_token", return_value="token"
+    ), patch.object(
+        os_map_proxy._session,
+        "get",
+        side_effect=os_map_proxy.requests.ConnectTimeout("timed out"),
+    ) as upstream_get:
+        response = get_os_map_resource(fake_request(), TILE_PATH)
+
+    assert response.status_code == 504
+    assert upstream_get.call_count == 1

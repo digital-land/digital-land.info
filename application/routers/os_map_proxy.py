@@ -116,6 +116,19 @@ def _rewrite_os_urls(value, proxy_base_url: str):
     return value
 
 
+def _session_get(url: str, **kwargs):
+    """
+    GET via the pooled session, retrying once if a reused keep-alive
+    connection was closed by OS while idle. Timeouts are not retried.
+    """
+    try:
+        return _session.get(url, **kwargs)
+    except requests.Timeout:
+        raise
+    except requests.ConnectionError:
+        return _session.get(url, **kwargs)
+
+
 def get_os_map_resource(request: Request, path: str):
     """
     Proxies OS vector tile/sprite/glyph requests server-side, so the OS
@@ -134,7 +147,7 @@ def get_os_map_resource(request: Request, path: str):
         raise HTTPException(status_code=502, detail="Upstream authentication failed")
 
     try:
-        upstream = _session.get(
+        upstream = _session_get(
             OS_MAPS_BASE_URL + quote(path, safe="/,@"),
             params=UPSTREAM_PARAMS,
             headers={"Authorization": f"Bearer {token}"},
