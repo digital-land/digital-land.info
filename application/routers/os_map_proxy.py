@@ -8,6 +8,7 @@ import requests
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from requests.adapters import HTTPAdapter
+from urllib3.exceptions import ProtocolError
 
 from application.core.filters import get_os_oauth2_token
 
@@ -19,6 +20,7 @@ OS_MAPS_BASE_URL = "https://api.os.uk/maps/"
 CACHE_CONTROL = "public, max-age=86400"
 TOKEN_EXPIRY_BUFFER_SECONDS = 30
 UPSTREAM_TIMEOUT = (3.05, 10)
+STALE_CONNECTION_MAX_SECONDS = 0.5
 
 _session = requests.Session()
 _session.mount("https://", HTTPAdapter(pool_connections=1, pool_maxsize=40))
@@ -116,6 +118,29 @@ def _rewrite_os_urls(value, proxy_base_url: str):
     return value
 
 
+def _session_get(url: str, **kwargs):
+    """
+    GET via the pooled session, retrying once only if a reused keep-alive
+    connection was closed by OS while idle: an immediate ProtocolError.
+    Timeouts, DNS/connect/TLS/proxy failures and slow drops are not retried.
+    """
+    started = time.monotonic()
+    try:
+        return _session.get(url, **kwargs)
+    except requests.Timeout:
+        raise
+    except requests.ConnectionError as e:
+        cause = e.args[0] if e.args else None
+        elapsed = time.monotonic() - started
+        if (
+            not isinstance(cause, ProtocolError)
+            or elapsed > STALE_CONNECTION_MAX_SECONDS
+        ):
+            raise
+        logger.warning(f"OS maps proxy retrying after dropped connection: {e}")
+        return _session.get(url, **kwargs)
+
+
 def get_os_map_resource(request: Request, path: str):
     """
     Proxies OS vector tile/sprite/glyph requests server-side, so the OS
@@ -134,7 +159,7 @@ def get_os_map_resource(request: Request, path: str):
         raise HTTPException(status_code=502, detail="Upstream authentication failed")
 
     try:
-        upstream = _session.get(
+        upstream = _session_get(
             OS_MAPS_BASE_URL + quote(path, safe="/,@"),
             params=UPSTREAM_PARAMS,
             headers={"Authorization": f"Bearer {token}"},

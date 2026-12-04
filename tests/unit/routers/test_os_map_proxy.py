@@ -1,8 +1,10 @@
+from http.client import RemoteDisconnected
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
 from fastapi import HTTPException
+from urllib3.exceptions import MaxRetryError, NewConnectionError, ProtocolError
 
 from application.routers import os_map_proxy
 from application.routers.os_map_proxy import (
@@ -357,3 +359,128 @@ def test_get_os_map_resource_uses_split_connect_and_read_timeouts():
 
     connect_timeout, read_timeout = upstream_get.call_args.kwargs["timeout"]
     assert connect_timeout < read_timeout
+
+
+def stale_connection_error():
+    """What requests raises when a reused keep-alive socket was closed by OS."""
+    return os_map_proxy.requests.ConnectionError(
+        ProtocolError(
+            "Connection aborted.",
+            RemoteDisconnected("Remote end closed connection without response"),
+        )
+    )
+
+
+def new_connection_error():
+    """What requests raises for DNS / connection refused failures."""
+    return os_map_proxy.requests.ConnectionError(
+        MaxRetryError(
+            None, "/", NewConnectionError(None, "Failed to establish a new connection")
+        )
+    )
+
+
+def test_get_os_map_resource_retries_once_on_dropped_connection():
+    """
+    A pooled keep-alive connection closed by OS while idle is retried once
+    on a fresh connection rather than surfacing as a 502.
+    """
+    upstream_response = Mock(ok=True, status_code=200, content=b"tile")
+    upstream_response.headers = {"content-type": "application/x-protobuf"}
+
+    with patch.object(
+        os_map_proxy, "_get_cached_os_token", return_value="token"
+    ), patch.object(
+        os_map_proxy._session,
+        "get",
+        side_effect=[stale_connection_error(), upstream_response],
+    ) as upstream_get:
+        response = get_os_map_resource(fake_request(), TILE_PATH)
+
+    assert response.status_code == 200
+    assert upstream_get.call_count == 2
+
+
+def test_get_os_map_resource_logs_retry_on_dropped_connection(caplog):
+    upstream_response = Mock(ok=True, status_code=200, content=b"tile")
+    upstream_response.headers = {"content-type": "application/x-protobuf"}
+
+    with patch.object(
+        os_map_proxy, "_get_cached_os_token", return_value="token"
+    ), patch.object(
+        os_map_proxy._session,
+        "get",
+        side_effect=[stale_connection_error(), upstream_response],
+    ), caplog.at_level(
+        "WARNING", logger=os_map_proxy.logger.name
+    ):
+        get_os_map_resource(fake_request(), TILE_PATH)
+
+    assert "retrying after dropped connection" in caplog.text
+
+
+def test_get_os_map_resource_returns_502_when_retry_also_fails():
+    with patch.object(
+        os_map_proxy, "_get_cached_os_token", return_value="token"
+    ), patch.object(
+        os_map_proxy._session,
+        "get",
+        side_effect=[stale_connection_error(), stale_connection_error()],
+    ) as upstream_get:
+        with pytest.raises(HTTPException) as exc_info:
+            get_os_map_resource(fake_request(), TILE_PATH)
+
+    assert exc_info.value.status_code == 502
+    assert upstream_get.call_count == 2
+
+
+def test_get_os_map_resource_does_not_retry_new_connection_failures():
+    """
+    DNS, connection refused, TLS and proxy failures won't be fixed by an
+    immediate retry, so they go straight to a 502.
+    """
+    with patch.object(
+        os_map_proxy, "_get_cached_os_token", return_value="token"
+    ), patch.object(
+        os_map_proxy._session, "get", side_effect=new_connection_error()
+    ) as upstream_get:
+        with pytest.raises(HTTPException) as exc_info:
+            get_os_map_resource(fake_request(), TILE_PATH)
+
+    assert exc_info.value.status_code == 502
+    assert upstream_get.call_count == 1
+
+
+def test_get_os_map_resource_does_not_retry_slow_dropped_connection():
+    """
+    If OS held the request before dropping it, a retry would exceed the
+    upstream time budget, so it is not attempted.
+    """
+    with patch.object(
+        os_map_proxy, "_get_cached_os_token", return_value="token"
+    ), patch.object(
+        os_map_proxy._session, "get", side_effect=stale_connection_error()
+    ) as upstream_get, patch.object(
+        os_map_proxy.time,
+        "monotonic",
+        side_effect=[0.0, os_map_proxy.STALE_CONNECTION_MAX_SECONDS + 9],
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            get_os_map_resource(fake_request(), TILE_PATH)
+
+    assert exc_info.value.status_code == 502
+    assert upstream_get.call_count == 1
+
+
+def test_get_os_map_resource_does_not_retry_timeouts():
+    with patch.object(
+        os_map_proxy, "_get_cached_os_token", return_value="token"
+    ), patch.object(
+        os_map_proxy._session,
+        "get",
+        side_effect=os_map_proxy.requests.ConnectTimeout("timed out"),
+    ) as upstream_get:
+        response = get_os_map_resource(fake_request(), TILE_PATH)
+
+    assert response.status_code == 504
+    assert upstream_get.call_count == 1
