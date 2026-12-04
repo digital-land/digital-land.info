@@ -1,20 +1,27 @@
 {% macro dlMapKeyPanel(params) %}
 {% from "components/map/macro.jinja" import layerKeySymbol %}
+{% from "components/map-overlay-panel/macro.jinja" import dlMapOverlayPanel %}
 {% set layers = params.get("layers", []) %}
 {% set any_checked = layers | selectattr("checked") | list | length > 0 %}
 
-<div class="dl-map-key-panel{{ '' if any_checked else ' dl-map-key-panel--collapsed' }}" id="dl-map-key-panel" {{ 'hidden' if not any_checked }}>
-  <div class="dl-map-key-panel__header">
-    <button type="button" class="dl-map-key-panel__toggle" id="dl-map-key-panel-toggle" aria-expanded="{{ 'true' if any_checked else 'false' }}" aria-controls="dl-map-key-panel-list">
-      <svg class="dl-map-key-panel__icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-        <line x1="2" y1="3" x2="14" y2="3" stroke="#1d70b8" stroke-width="2" stroke-linecap="round"/>
-        <line x1="2" y1="8" x2="14" y2="8" stroke="#1d70b8" stroke-width="2" stroke-linecap="round"/>
-        <line x1="2" y1="13" x2="14" y2="13" stroke="#1d70b8" stroke-width="2" stroke-linecap="round"/>
-      </svg>
-      <span class="dl-map-key-panel__title">Key</span>
-    </button>
-    <button type="button" class="dl-map-key-panel__close" id="dl-map-key-panel-close" aria-label="Hide key"></button>
-  </div>
+{% set icon %}
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+  <line x1="2" y1="3" x2="14" y2="3" stroke="#1d70b8" stroke-width="2" stroke-linecap="round"/>
+  <line x1="2" y1="8" x2="14" y2="8" stroke="#1d70b8" stroke-width="2" stroke-linecap="round"/>
+  <line x1="2" y1="13" x2="14" y2="13" stroke="#1d70b8" stroke-width="2" stroke-linecap="round"/>
+</svg>
+{% endset %}
+
+{% call dlMapOverlayPanel({
+  "id": "dl-map-key-panel",
+  "classes": "dl-map-key-panel" + (" dl-map-key-panel--collapsed" if not any_checked else ""),
+  "hidden": not any_checked,
+  "expanded": any_checked,
+  "contentId": "dl-map-key-panel-list",
+  "title": "Key",
+  "toggleIcon": icon,
+  "closeLabel": "Hide key"
+}) %}
   <ul class="govuk-list dl-map-key-panel__list" id="dl-map-key-panel-list">
     <li class="dl-map-key-panel__item" data-layer-key="show-historical-data" style="display: none;">
       <span class="dl-map-key-panel__symbol">
@@ -29,5 +36,5 @@
       </li>
     {% endfor %}
   </ul>
-</div>
+{% endcall %}
 {% endmacro %}

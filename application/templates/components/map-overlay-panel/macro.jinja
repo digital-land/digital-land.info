@@ -1,0 +1,12 @@
+{% macro dlMapOverlayPanel(params) %}
+<div class="dl-map-overlay-panel{{ ' ' + params.classes if params.classes }}" id="{{ params.id }}" {{ 'hidden' if params.hidden }}>
+  <div class="dl-map-overlay-panel__header">
+    <button type="button" class="dl-map-overlay-panel__toggle" id="{{ params.id }}-toggle" aria-expanded="{{ 'true' if params.expanded else 'false' }}" aria-controls="{{ params.contentId }}">
+      {{ params.toggleIcon | safe }}
+      <span class="dl-map-overlay-panel__title">{{ params.title }}</span>
+    </button>
+    <button type="button" class="dl-map-overlay-panel__close" id="{{ params.id }}-close" aria-label="{{ params.closeLabel }}"></button>
+  </div>
+  {{ caller() }}
+</div>
+{% endmacro %}
