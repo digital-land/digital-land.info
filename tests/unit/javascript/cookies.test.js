@@ -1,4 +1,4 @@
-import { describe, expect, test, vi, beforeEach } from 'vitest'
+import { describe, expect, test, vi, beforeEach, afterEach } from 'vitest'
 import {
   setCookie,
   getCookie,
@@ -95,6 +95,14 @@ describe('cookies.js', () => {
   });
 
   describe('storage', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
     test('setCookie', () => {
       let days = 365
       setCookie('test', 'test', days)
