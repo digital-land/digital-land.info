@@ -10,7 +10,7 @@ from application.routers import os_map_proxy
 from application.routers.os_map_proxy import (
     _get_cached_os_token,
     _is_allowed_path,
-    _is_same_origin,
+    _is_allowed_origin,
     _rewrite_os_urls,
     get_os_map_resource,
 )
@@ -33,21 +33,21 @@ def reset_token_cache():
     os_map_proxy._token_cache["expires_at"] = 0
 
 
-def test_is_same_origin_uses_sec_fetch_site_header():
+def test_is_allowed_origin_trusts_same_origin_sec_fetch_site():
     """
     Sec-Fetch-Site can't be set by page JS, so it's trusted when present.
     """
-    assert _is_same_origin(req({"sec-fetch-site": "same-origin"})) is True
-    assert _is_same_origin(req({"sec-fetch-site": "cross-site"})) is False
-    assert _is_same_origin(req({"sec-fetch-site": "none"})) is False
+    assert _is_allowed_origin(req({"sec-fetch-site": "same-origin"})) is True
+    assert _is_allowed_origin(req({"sec-fetch-site": "cross-site"})) is False
+    assert _is_allowed_origin(req({"sec-fetch-site": "none"})) is False
 
 
-def test_is_same_origin_falls_back_to_origin_referer_host_match():
+def test_is_allowed_origin_falls_back_to_origin_referer_host_match():
     """
     Browsers that omit Sec-Fetch-Site are checked against Origin/Referer instead.
     """
     assert (
-        _is_same_origin(
+        _is_allowed_origin(
             req(
                 {
                     "host": "planning.data.gov.uk",
@@ -58,18 +58,69 @@ def test_is_same_origin_falls_back_to_origin_referer_host_match():
         is True
     )
     assert (
-        _is_same_origin(
+        _is_allowed_origin(
             req({"host": "planning.data.gov.uk", "origin": "https://evil.example"})
         )
         is False
     )
 
 
-def test_is_same_origin_rejects_when_no_origin_signal_present():
+def test_is_allowed_origin_rejects_when_no_origin_signal_present():
     """
     With neither Sec-Fetch-Site nor Origin/Referer, the request is rejected.
     """
-    assert _is_same_origin(req({"host": "planning.data.gov.uk"})) is False
+    assert _is_allowed_origin(req({"host": "planning.data.gov.uk"})) is False
+
+
+@pytest.mark.parametrize("header", ["origin", "referer"], ids=["origin", "referer"])
+def test_is_allowed_origin_accepts_allowlisted_cross_origin_pages(header):
+    """
+    Submit's map pages are same-site, not same-origin, so they're let in
+    by the Origin/Referer allowlist.
+    """
+    value = "https://provide.planning.data.gov.uk"
+    if header == "referer":
+        value += "/organisations/local-authority:ABC/dataset/overview"
+    assert (
+        _is_allowed_origin(
+            req(
+                {
+                    "sec-fetch-site": "same-site",
+                    "host": "www.planning.data.gov.uk",
+                    header: value,
+                }
+            )
+        )
+        is True
+    )
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "https://evil.example",
+        "http://provide.planning.data.gov.uk",
+        "https://provide.planning.data.gov.uk.evil.example",
+        "https://other.planning.data.gov.uk",
+    ],
+)
+def test_is_allowed_origin_rejects_origins_not_on_the_allowlist(origin):
+    """
+    Cross-site and same-site pages are rejected unless their exact
+    scheme and host are allowlisted.
+    """
+    assert (
+        _is_allowed_origin(
+            req(
+                {
+                    "sec-fetch-site": "cross-site",
+                    "host": "www.planning.data.gov.uk",
+                    "origin": origin,
+                }
+            )
+        )
+        is False
+    )
 
 
 PROXY_BASE_URL = "https://planning.data.gov.uk/os/maps/"

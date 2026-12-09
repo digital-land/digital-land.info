@@ -41,6 +41,15 @@ ALLOWED_PATHS = [
     ),
 ]
 
+# Other services whose map pages may use this proxy from the browser.
+ALLOWED_CROSS_ORIGINS = frozenset(
+    {
+        "https://provide.planning.data.gov.uk",
+        "https://provide.staging.planning.data.gov.uk",
+        "https://provide.development.planning.data.gov.uk",
+    }
+)
+
 # Query parameters are fixed server-side; anything the client sends is dropped.
 UPSTREAM_PARAMS = {"srs": "3857", "key": "null"}
 
@@ -49,24 +58,27 @@ def _is_allowed_path(path: str) -> bool:
     return any(pattern.fullmatch(path) for pattern in ALLOWED_PATHS)
 
 
-def _is_same_origin(request: Request) -> bool:
+def _is_allowed_origin(request: Request) -> bool:
     """
-    Only our own map pages should be able to drive this proxy.
+    Only our own map pages, and those of the services in
+    ALLOWED_CROSS_ORIGINS, should be able to drive this proxy.
 
-    Browsers set Sec-Fetch-Site on the request and page JavaScript cannot
-    override it, so a value of "same-origin" is a trustworthy signal that the
-    call came from our own page. For browsers that do not send Sec-Fetch-Site,
-    fall back to matching the Origin/Referer host against the request host.
+    Browsers set Sec-Fetch-Site, Origin and Referer themselves and page
+    JavaScript cannot override them, so this stops other websites using the
+    proxy through their visitors' browsers. It is not access control: a
+    non-browser client can send any of these headers.
     """
-    sec_fetch_site = request.headers.get("sec-fetch-site")
-    if sec_fetch_site is not None:
-        return sec_fetch_site == "same-origin"
+    if request.headers.get("sec-fetch-site") == "same-origin":
+        return True
 
     host = request.headers.get("host")
     for header in ("origin", "referer"):
         value = request.headers.get(header)
         if value:
-            return bool(host) and urlparse(value).netloc == host
+            parsed = urlparse(value)
+            if host and parsed.netloc == host:
+                return True
+            return f"{parsed.scheme}://{parsed.netloc}" in ALLOWED_CROSS_ORIGINS
     return False
 
 
@@ -146,7 +158,7 @@ def get_os_map_resource(request: Request, path: str):
     Proxies OS vector tile/sprite/glyph requests server-side, so the OS
     OAuth2 bearer token never reaches the browser.
     """
-    if not _is_same_origin(request):
+    if not _is_allowed_origin(request):
         raise HTTPException(status_code=403, detail="Forbidden")
 
     if not _is_allowed_path(path):
