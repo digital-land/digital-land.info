@@ -1,4 +1,5 @@
 {% from "govuk_frontend_jinja/components/tag/macro.html" import govukTag %}
+{% from "govuk_frontend_jinja/components/table/macro.html" import govukTable %}
 {% extends "layouts/layout.html" %}
 {% block pageTitle %}Service status - Planning Data{% endblock %}
 {% set mainClasses = "govuk-main-wrapper--l" %}
@@ -10,20 +11,53 @@
     })}}
 {%- endblock -%}
 
+{% set statusTagClasses = {
+  'available': 'govuk-tag--green',
+  'limited': 'govuk-tag--yellow',
+  'unavailable': 'govuk-tag--red'
+} %}
+
+{% set statusTagText = {
+  'available': 'Available',
+  'limited': 'Limited availability',
+  'unavailable': 'Unavailable'
+} %}
+
+{% set services = [
+  { 'text': 'Planning Data Platform', 'href': '/', 'status': 'available' },
+  { 'text': 'Planning Data Platform API', 'href': 'https://www.planning.data.gov.uk/docs', 'status': 'available' },
+  { 'text': 'Check and Provide', 'href': 'https://provide.planning.data.gov.uk/', 'status': 'available' },
+  { 'text': 'Data Design', 'href': 'https://design.planning.data.gov.uk/', 'status': 'available' },
+  { 'text': 'Extract', 'href': 'https://extract.ai.gov.uk/', 'status': 'available' }
+] %}
+
 {% block content %}
 <div class="govuk-grid-row">
   <div class="govuk-grid-column-two-thirds">
     <h1 class="govuk-heading-xl govuk-!-margin-bottom-6">Service status</h1>
-    {% if serviceStatus %}
+    <p class="govuk-body">All services on the Planning Data Platform are available.</p>
+
+    <h2 class="govuk-heading-l">Current service statuses</h2>
+    {% set statusRows = [] %}
+    {% for service in services %}
+      {% set serviceLink %}<a class="govuk-link" href="{{ service.href }}">{{ service.text }}</a>{% endset %}
+      {% do statusRows.append([
+        { 'html': serviceLink },
+        { 'html': govukTag({ 'text': statusTagText[service.status], 'classes': statusTagClasses[service.status] }) }
+      ]) %}
+    {% endfor %}
+    {{ govukTable({
+      'head': [
+        { 'text': 'Service' },
+        { 'text': 'Status' }
+      ],
+      'rows': statusRows
+    }) }}
+
     <div class="app-prose">
       {%- set page_content -%}{%- include "pages/service-status.md" -%}{%- endset -%}
       {{ page_content | render_markdown }}
     </div>
-    {% else %}
-    <p class="govuk-body">{{ govukTag({ 'text': 'Operational', 'classes': 'govuk-tag--green' }) }}</p>
-    <p class="govuk-body">As far as we are aware all services are fully operational.</p>
-    <hr class="govuk-section-break govuk-section-break--l govuk-section-break--visible" role="presentation">
-    {% endif %}
     <hr class="govuk-section-break govuk-section-break--l govuk-section-break--visible" role="presentation">
     <h2 class="govuk-heading-m">Need to report a problem?</h2>
     <p class="govuk-body">This is the Planning Data service. If you're experiencing a problem with another government service, <a href="https://www.gov.uk/contact">visit GOV.UK</a> to find contact details for the relevant service.</p>

@@ -9,6 +9,8 @@ We believe this will lead to: 
 
 Our platform collects planning and housing data from local planning authorities (LPAs) and transforms it into a consistent state, across England. Anyone can view, download and analyse the data we hold. 
 
+[Check the status of the Planning Data Platform.](/service-status)
+
 <div class="govuk-inset-text">
   <h2 class="govuk-heading-m">This product is still in development</h2>
 </div>
