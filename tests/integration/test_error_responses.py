@@ -18,6 +18,6 @@ def test_404_page(client):
 @pytest.mark.skip(reason="await fix https://github.com/encode/starlette/issues/472")
 def test_500_page(client, test_settings):
     # break some settings so we can force an unhandled exception
-    test_settings.DATASETTE_URL = "http://thiswontwork.com"
+    test_settings.READ_DATABASE_URL = "postgresql://nope:nope@thiswontwork.invalid/nope"
     response = client.get("/entity")
     assert response.status_code == 500

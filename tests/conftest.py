@@ -56,7 +56,6 @@ def test_settings():
     # Provide test-safe defaults for required settings that tests don't actually
     # invoke — prevents ValidationError when running without a .env file.
     os.environ.setdefault("ENVIRONMENT", "test")
-    os.environ.setdefault("DATASETTE_URL", "https://datasette.digital-land.info/")
     os.environ.setdefault("DATA_FILE_URL", "https://files.planning.data.gov.uk/")
 
     container = None
