@@ -76,7 +76,7 @@
                       <tr class="govuk-table__row">
                         <td class="govuk-table__cell app-table__cell">
                           <span class="app-u-breakword">
-                            <a href="/fact/{{fact['fact']}}?dataset={{query_params['dataset']}}" class="govuk-link">
+                            <a href="/fact/{{fact['fact']}}?dataset={{query_params['dataset']}}&entity={{query_params['entity']}}" class="govuk-link">
                             {{fact['fact']}}
                           </span>
                         </td>
@@ -84,7 +84,7 @@
                           {{fact['field']}}
                         </td>
                         <td class="govuk-table__cell app-table__cell">
-                          {{fact['value']}}
+                          {{ fact['value'] if fact['value'] is not none }}
                         </td>
                         <td class="govuk-table__cell app-table__cell">
                           {{fact['latest-entry-date']}}

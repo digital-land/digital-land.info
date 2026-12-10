@@ -38,6 +38,8 @@ from application.data_access.dataset_queries import get_dataset_names
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
+FACT_NOT_FOUND_DETAIL = "fact not found"
+
 
 def _convert_resources_to_dict(fact):
     fact["resources"] = json.loads(fact["resources"])
@@ -116,6 +118,13 @@ def validate_fact_query_filters(
     return FactQueryFilters(dataset=dataset, entity=int(entity), field=field)
 
 
+def _parse_entity_query_param(request: Request) -> Optional[int]:
+    entity = request.query_params.get("entity")
+    if entity and entity.isdigit() and int(entity) >= 1:
+        return int(entity)
+    return None
+
+
 def get_fact(
     request: Request,
     path_params: FactPathParams = Depends(validate_fact_path_params),
@@ -124,35 +133,33 @@ def get_fact(
     ),
     extension: Optional[SuffixEntity] = None,
     session: Session = Depends(get_session),
+    redis: redis.Redis = Depends(get_redis),
 ):
     query_params = asdict(query_filters)
     path_params = asdict(path_params)
-    # close the session after the request is processed to avoid holding it while calling datasette.
-    # which can lead to (psycopg2.OperationalError) SSL SYSCALL error: EOF detected
+
+    # Previous implementation resolved facts by hash alone. Data has since
+    # been reorganised per entity. We should 404 when entity not present.
+    entity = _parse_entity_query_param(request)
+    if entity is None:
+        raise HTTPException(status_code=404, detail=FACT_NOT_FOUND_DETAIL)
+
+    if extension is not None and extension.value == "geojson":
+        raise HTTPException(status_code=406, detail="geojson for entity not available")
+
     with session:
         dataset_obj = None
         if extension is None or extension.value == "html":
             dataset_obj = get_dataset_query(session, query_params["dataset"])
-    fact = get_fact_query(path_params["fact"], query_params["dataset"])
+    fact = get_fact_query(
+        path_params["fact"], query_params["dataset"], entity, redis_client=redis
+    )
 
     if fact is not None:
         if extension is not None and extension.value == "json":
-            return fact.model_dump(by_alias=True, exclude={"geojson"})
+            return fact.model_dump(by_alias=True)
 
-        if extension is not None and extension.value == "geojson":
-            if fact.geojson is not None:
-                geojson = fact.geojson
-                properties = fact.model_dump(
-                    exclude={"geojson", "geometry", "point"}, by_alias=True
-                )
-                geojson.properties = properties
-                return geojson
-            else:
-                raise HTTPException(
-                    status_code=406, detail="geojson for entity not available"
-                )
-
-        fact_dict = fact.model_dump(by_alias=True, exclude={"geojson"})
+        fact_dict = fact.model_dump(by_alias=True)
         fact_dict = _convert_resources_to_dict(fact_dict)
         return templates.TemplateResponse(
             request,
@@ -168,17 +175,18 @@ def get_fact(
             },
         )
     else:
-        raise HTTPException(status_code=404, detail="fact not found")
+        raise HTTPException(status_code=404, detail=FACT_NOT_FOUND_DETAIL)
 
 
 def search_facts(
     request: Request,
     query_filters: FactQueryFilters = Depends(validate_fact_query_filters),
     extension: Optional[SuffixEntity] = None,
+    redis: redis.Redis = Depends(get_redis),
 ):
     query_params = asdict(query_filters)
 
-    facts = get_search_facts_query(query_params)
+    facts = get_search_facts_query(query_params, redis_client=redis)
 
     if facts is not None:
         if extension is not None and extension.value == "json":
@@ -187,7 +195,7 @@ def search_facts(
         facts_dicts = _convert_model_to_dict(facts)
 
         dataset_fields = get_dataset_fields(
-            dataset=query_params["dataset"], entity=query_params["entity"]
+            entity=query_params["entity"], redis_client=redis
         )
 
         dataset_fields_dicts = _convert_model_to_dict(dataset_fields)
@@ -237,7 +245,7 @@ def search_facts(
         if extension is not None and extension.value == "json":
             return []
         else:
-            raise HTTPException(status_code=404, detail="fact not found")
+            raise HTTPException(status_code=404, detail=FACT_NOT_FOUND_DETAIL)
 
 
 router.add_api_route(
