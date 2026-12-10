@@ -1,7 +1,10 @@
-**The Planning Data Platform has been experiencing technical issues.**
-Check this page for further updates.
+## Latest updates
 
-## Updates
+### 10 December 2026
+
+All Planning Data Platform services are available.
+
+We do not expect any further disruption as a result of technical issues experienced since 6 November 2026.
 
 ### 24 November 2026
 
