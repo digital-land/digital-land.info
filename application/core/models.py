@@ -194,7 +194,7 @@ class FactModel(DigitalLandBaseModel):
     entity: int
     reference_entity: Optional[int] = None
     field: str
-    value: str
+    value: Optional[str] = None
     entity_name: Optional[str] = None
     entity_prefix: Optional[str] = None
     entity_reference: Optional[str] = None

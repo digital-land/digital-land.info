@@ -96,6 +96,7 @@ def test_get_fact_no_fact_returned_for_html(mocker, query_params, path_params):
     mocker.patch("application.routers.fact.get_fact_query", return_value=None)
     mocker.patch("application.routers.fact.get_dataset_query", return_value=None)
     request = MagicMock()
+    request.query_params = QueryParams(entity="1")
     try:
         get_fact(
             request=request,
@@ -103,6 +104,7 @@ def test_get_fact_no_fact_returned_for_html(mocker, query_params, path_params):
             query_filters=query_params,
             extension=None,
             session=MagicMock(),
+            redis=MagicMock(),
         )
         assert False, "Expected HTTPException to be raised"
     except HTTPException:
@@ -112,6 +114,7 @@ def test_get_fact_no_fact_returned_for_html(mocker, query_params, path_params):
 def test_get_fact_no_facts_returned_for_json(mocker, query_params, path_params):
     mocker.patch("application.routers.fact.get_fact_query", return_value=None)
     request = MagicMock()
+    request.query_params = QueryParams(entity="1")
     extension = MagicMock()
     extension.value = "json"
     try:
@@ -121,10 +124,52 @@ def test_get_fact_no_facts_returned_for_json(mocker, query_params, path_params):
             query_filters=query_params,
             extension=extension,
             session=MagicMock(),
+            redis=MagicMock(),
         )
         assert False, "Expected HTTPException to be raised"
     except HTTPException:
         assert True
+
+
+def test_get_fact_no_entity_in_request_returns_404(mocker, query_params, path_params):
+    """
+    The provenance document is keyed by entity, so a request for a fact with
+    no entity query param (e.g. a link published before this param existed)
+    can't be resolved, and is treated the same as "not found".
+    """
+    get_fact_query_mock = mocker.patch("application.routers.fact.get_fact_query")
+    request = MagicMock()
+    request.query_params = QueryParams()
+    with pytest.raises(HTTPException) as exc_info:
+        get_fact(
+            request=request,
+            path_params=path_params,
+            query_filters=query_params,
+            extension=None,
+            session=MagicMock(),
+            redis=MagicMock(),
+        )
+    assert exc_info.value.status_code == 404
+    get_fact_query_mock.assert_not_called()
+
+
+def test_get_fact_geojson_extension_is_rejected(mocker, query_params, path_params):
+    get_fact_query_mock = mocker.patch("application.routers.fact.get_fact_query")
+    request = MagicMock()
+    request.query_params = QueryParams(entity="1")
+    extension = MagicMock()
+    extension.value = "geojson"
+    with pytest.raises(HTTPException) as exc_info:
+        get_fact(
+            request=request,
+            path_params=path_params,
+            query_filters=query_params,
+            extension=extension,
+            session=MagicMock(),
+            redis=MagicMock(),
+        )
+    assert exc_info.value.status_code == 406
+    get_fact_query_mock.assert_not_called()
 
 
 @pytest.fixture
@@ -157,7 +202,7 @@ def test_get_fact_fact_returned_for_html(
 ):
     session = MagicMock()
 
-    def fetch_fact(*args):
+    def fetch_fact(*args, **kwargs):
         dataset_lookup.assert_called_once_with(session, query_params.dataset)
         session.__exit__.assert_called_once_with(None, None, None)
         return single_fact_model
@@ -168,12 +213,14 @@ def test_get_fact_fact_returned_for_html(
         "application.routers.fact.get_dataset_query", return_value=dataset_model
     )
     request = MagicMock()
+    request.query_params = QueryParams(entity="110000000")
     result = get_fact(
         request=request,
         path_params=path_params,
         query_filters=query_params,
         extension=None,
         session=session,
+        redis=MagicMock(),
     )
     # check response code and response type are correct
     assert (
@@ -193,6 +240,7 @@ def test_get_fact_fact_returned_for_json(
         "application.routers.fact.get_fact_query", return_value=single_fact_model
     )
     request = MagicMock()
+    request.query_params = QueryParams(entity="110000000")
     extension = MagicMock()
     extension.value = "json"
     result = get_fact(
@@ -201,6 +249,7 @@ def test_get_fact_fact_returned_for_json(
         query_filters=query_params,
         extension=extension,
         session=MagicMock(),
+        redis=MagicMock(),
     )
     assert isinstance(
         result, dict
@@ -309,6 +358,7 @@ def test_search_facts_no_facts_returned_html(
         request=request,
         query_filters=search_query_parameters,
         extension=None,
+        redis=MagicMock(),
     )
     # check response code and response type are correct
     assert (
@@ -341,6 +391,7 @@ def test_search_facts_no_facts_returned_json(
         request=request,
         query_filters=search_query_parameters,
         extension=extension,
+        redis=MagicMock(),
     )
     # check response code and response type are correct
     assert isinstance(result, list), f"{type(result)} is expected to be a python list"
@@ -365,6 +416,7 @@ def test_search_facts_multiple_facts_returned_html(
         request=request,
         query_filters=search_query_parameters,
         extension=None,
+        redis=MagicMock(),
     )
     # check response code and response type are correct
     assert (
@@ -396,6 +448,7 @@ def test_search_facts_multiple_facts_returned_json(
         request=request,
         query_filters=search_query_parameters,
         extension=extension,
+        redis=MagicMock(),
     )
     # check get_entity_query isn;t being called
     get_entity_query_mock.assert_not_called()

@@ -2,6 +2,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from bs4 import BeautifulSoup
+from starlette.datastructures import QueryParams
 
 from application.core.models import FactModel
 from application.routers.fact import get_fact
@@ -25,14 +26,19 @@ def _render_fact_page(db_session, value):
     ):
         query_filters = FactDatasetQueryFilters(dataset="greenspace")
 
-    # get_fact_query calls datasette, so return the fact directly.
+    request = MagicMock()
+    request.query_params = QueryParams(entity="1")
+
+    # get_fact_query fetches the entity's provenance document, so return the
+    # fact directly rather than exercising that fetch here.
     with patch("application.routers.fact.get_fact_query", return_value=fact):
         response = get_fact(
-            request=MagicMock(),
+            request=request,
             path_params=FactPathParams(fact=FACT_HASH),
             query_filters=query_filters,
             extension=None,
             session=db_session,
+            redis=MagicMock(),
         )
     assert response.status_code == 200
     return BeautifulSoup(response.body, "html.parser")

@@ -18,7 +18,6 @@ class Settings(BaseSettings):
     SENTRY_TRACE_SAMPLE_RATE: Optional[float] = 0.01
     RELEASE_TAG: Optional[str] = None
     ENVIRONMENT: str
-    DATASETTE_URL: str
     DATASETTE_TILES_URL: Optional[str] = None
     TILES_URL: Optional[str] = None
     DATA_FILE_URL: str
