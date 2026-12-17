@@ -95,3 +95,7 @@ def test_accessibility_of_the_accessibility_statement_page(server_url):
 
 def test_accessibility_of_the_terms_and_conditions_page(server_url):
     accessibility_test(server_url + "/terms-and-conditions")
+
+
+def test_accessibility_of_the_national_infrastructure_page(server_url):
+    accessibility_test(server_url + "/infrastructure")

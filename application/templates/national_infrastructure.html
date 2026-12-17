@@ -1,0 +1,71 @@
+{% extends "layouts/layout.html" %}
+{% set templateName = "dl-info/national_infrastructure.html" %}
+
+{% block head %}
+  {{ super() }}
+  <meta name="generated-date" content="{{ now }}" />
+  <link rel="stylesheet" href="/static/stylesheets/application.css">
+{% endblock head %}
+
+{%- from "components/back-button/macro.jinja" import dlBackButton %}
+{% from 'govuk_frontend_jinja/components/table/macro.html' import govukTable %}
+{% block breadcrumbs %}
+  {{ dlBackButton({
+    "parentHref": '/'
+  })}}
+{% endblock %}
+
+{% block pageTitle %}Infrastructure data | Planning Data{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-full">
+      <h1 class="govuk-heading-xl">Infrastructure data</h1>
+      <p class="govuk-body-l">
+        Planning Data provides infrastructure datasets from ALIGN, a cross-government
+        spatial modelling tool. It is developed by the Ministry of Housing, Communities
+        and Local Government, and the National Infrastructure and Service Transformation
+        Authority.
+      </p>
+      <p class="govuk-body-l">
+        ALIGN uses a range of datasets, including from government and infrastructure providers to model future
+        scenarios. ALIGN complements existing digital and analytical tools. It provides a starting point for
+        consistent baseline evidence for infrastructure spatial planning. However, you must also check local
+        insights and detailed modelling to get robust evidence for plan making.
+      </p>
+      <p class="govuk-body-l">
+        We will use feedback on the relevance, usability and limitations of the data and modelling outputs to
+        inform future iterations.
+      </p>
+    </div>
+  </div>
+
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <h2 class="govuk-heading-m">Download sector data and methodologies</h2>
+      {{ govukTable({
+        "attributes": {
+          "aria-label": "Download sector data and methodologies"
+        },
+        "rows": [
+          [{"html": '<a class="govuk-link" href="">
+            <span class="govuk-visually-hidden">Download </span>Housing / population growth (ZIP, XXMB)</a>'}],
+          [{"html": '<a class="govuk-link" href="">
+            <span class="govuk-visually-hidden">Download </span>Energy (ZIP, XXMB)</a>'}],
+          [{"html": '<a class="govuk-link" href="">
+            <span class="govuk-visually-hidden">Download </span>Water (ZIP, XXMB)</a>'}],
+          [{"html": '<a class="govuk-link" href="">
+            <span class="govuk-visually-hidden">Download </span>Wastewater (ZIP, XXMB)</a>'}],
+          [{"html": '<a class="govuk-link" href="">
+            <span class="govuk-visually-hidden">Download </span>Digital (ZIP, XXMB)</a>'}],
+          [{"html": '<a class="govuk-link" href="">
+            <span class="govuk-visually-hidden">Download </span>Flood risk (ZIP, XXMB)</a>'}]
+        ]
+      }) }}
+      <p class="govuk-body">
+        Licensing and attributions are included in each methodology document.
+      </p>
+    </div>
+  </div>
+  {% include "partials/feedback.html" %}
+{% endblock %}
