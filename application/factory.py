@@ -166,6 +166,14 @@ def add_base_routes(app):
     def service_status(request: Request):
         return templates.TemplateResponse(request, "pages/service-status.html")
 
+    @app.get("/infrastructure", response_class=HTMLResponse, include_in_schema=False)
+    def national_infrastructure(request: Request):
+        return templates.TemplateResponse(
+            request,
+            "national_infrastructure.html",
+            {"feedback_form_footer": True},
+        )
+
     @app.get("/docs", response_class=HTMLResponse, include_in_schema=False)
     def docs(request: Request):
         open_api_dict = app.openapi()
