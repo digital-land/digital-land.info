@@ -680,11 +680,14 @@ def test_search_timeout_inside_st_isvalid_is_reported_as_too_broad(db_session, m
 
     mocker.patch(
         "application.data_access.entity_queries.get_settings",
-        return_value=mocker.Mock(ENTITY_SEARCH_STATEMENT_TIMEOUT_MS=200),
+        return_value=mocker.Mock(
+            ENTITY_SEARCH_STATEMENT_TIMEOUT_MS=200, DB_STATEMENT_TIMEOUT_MS=60000
+        ),
     )
-    # A valid zigzag polygon that takes far longer than the timeout to check.
-    zigzag = ",".join(f"{i % 2} {i}" for i in range(20_000))
-    polygon = func.ST_GeomFromText(f"POLYGON((-1 0,{zigzag},-1 20000,-1 0))")
+    # A valid polygon that takes seconds to check.
+    n = 20_000
+    zigzag = ",".join(f"{i % 2 * n + i} {i % 2 * n - i}" for i in range(n))
+    polygon = func.ST_GeomFromText(f"POLYGON(({zigzag},0 {-2 * n},{-n} {-n},0 0))")
     with pytest.raises(EntitySearchTooBroad) as raised:
         _fetch_with_search_timeout(
             db_session, db_session.query(func.ST_IsValid(polygon))
