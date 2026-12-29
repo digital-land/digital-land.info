@@ -6,6 +6,7 @@ from application.core.utils import (
     make_pagination_query_str,
     log_slow_execution,
     map_entity_quality_to_description,
+    none_to_empty_str,
 )
 
 quality_test_data = [
@@ -179,3 +180,24 @@ class TestEntityQualityMapsToDescription:
 
         # Should title case the quality even if description not found
         assert result["quality"] == "Special quality"
+
+
+class TestNoneToEmptyStr:
+    @pytest.mark.parametrize(
+        "value, expected",
+        [
+            (None, ""),
+            ({}, {}),
+            ([], []),
+            ({"name": None, "entity": 1}, {"name": "", "entity": 1}),
+            ([1, None, [None]], [1, "", [""]]),
+            (
+                {"a": [{"b": None}, {"c": [None, 2]}]},
+                {"a": [{"b": ""}, {"c": ["", 2]}]},
+            ),
+            # Other falsy values are real data, so they must not be blanked.
+            ([0, 0.0, False, ""], [0, 0.0, False, ""]),
+        ],
+    )
+    def test_replaces_only_none_at_every_level(self, value, expected):
+        assert none_to_empty_str(value) == expected
