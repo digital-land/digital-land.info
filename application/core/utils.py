@@ -1,4 +1,3 @@
-import copy
 import json
 import time
 import typing
@@ -76,20 +75,15 @@ def get(url: str) -> requests.Response:
     return response
 
 
-# Sets Nones to empty string in json encoding
-
-
 def none_to_empty_str(d):
-    copied = copy.deepcopy(d)
-    if isinstance(copied, dict):
-        for key, val in copied.items():
-            copied[key] = none_to_empty_str(val)
-    if isinstance(copied, list):
-        for key, val in enumerate(copied):
-            copied[key] = none_to_empty_str(val)
+    """Sets Nones to empty string in json encoding"""
     if d is None:
-        copied = ""
-    return copied
+        return ""
+    if isinstance(d, dict):
+        return {key: none_to_empty_str(val) for key, val in d.items()}
+    if isinstance(d, list):
+        return [none_to_empty_str(val) for val in d]
+    return d
 
 
 class NoneToEmptyStringEncoder(json.JSONEncoder):
