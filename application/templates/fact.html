@@ -113,12 +113,3 @@
     </div>
   </div>
 {%- endblock content %}}
-
-{%- block pageScripts %}
-  <script>
-    const $subNavTabs = document.querySelector('[data-module="dl-subnav"]')
-    const subNavTabsComponent = new DLFrontend
-      .SubNavTabs($subNavTabs)
-      .init({})
-  </script>
-{%- endblock %}
