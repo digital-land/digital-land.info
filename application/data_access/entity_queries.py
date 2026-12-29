@@ -3,7 +3,7 @@ import sentry_sdk
 
 from typing import Optional, List, Tuple
 from sqlalchemy import select, func, or_, and_, not_, tuple_, union_all, true
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import InternalError, OperationalError
 from sqlalchemy.orm import Session
 
 from application.core.models import EntityModel, entity_factory
@@ -321,7 +321,7 @@ def _fetch_with_search_timeout(session, query):
     _set_local_statement_timeout(session, settings.ENTITY_SEARCH_STATEMENT_TIMEOUT_MS)
     try:
         rows = query.all()
-    except OperationalError as error:
+    except (OperationalError, InternalError) as error:
         if not _is_statement_timeout(error):
             raise
         # Rolling back clears the aborted transaction and the local timeout, so the
@@ -334,10 +334,14 @@ def _fetch_with_search_timeout(session, query):
 
 
 def _is_statement_timeout(error):
+    message = str(error.orig)
+    # PostGIS hides a timeout behind this error if it fires inside ST_IsValid.
+    if "GEOS isvalid() threw an error!" in message:
+        return True
     # 57014 also covers admin cancels and read-replica recovery conflicts, which are
     # real incidents rather than broad searches, so check the message as well.
     return getattr(error.orig, "pgcode", None) == PG_QUERY_CANCELED and (
-        "statement timeout" in str(error.orig)
+        "statement timeout" in message
     )
 
 

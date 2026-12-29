@@ -520,6 +520,24 @@ def test_other_cancels_are_not_reported_as_too_broad(mocker, message):
     session.rollback.assert_not_called()
 
 
+def test_timeout_inside_st_isvalid_is_too_broad(mocker):
+    from sqlalchemy.exc import InternalError
+    from application.data_access.entity_queries import (
+        EntitySearchTooBroad,
+        _fetch_with_search_timeout,
+    )
+
+    _mock_search_settings(mocker)
+    orig = Exception("GEOS isvalid() threw an error!\n")
+    orig.pgcode = "XX000"
+    session = mocker.MagicMock()
+    query = mocker.MagicMock()
+    query.all.side_effect = InternalError("SELECT 1", {}, orig)
+    with pytest.raises(EntitySearchTooBroad):
+        _fetch_with_search_timeout(session, query)
+    session.rollback.assert_called_once()
+
+
 def test_other_database_errors_are_not_reported_as_too_broad(mocker):
     from sqlalchemy.exc import OperationalError
     from application.data_access.entity_queries import _fetch_with_search_timeout

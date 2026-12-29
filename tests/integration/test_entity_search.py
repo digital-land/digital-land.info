@@ -671,6 +671,40 @@ def test_search_timeout_is_reported_and_session_stays_usable(db_session, mocker)
     db_session.rollback()
 
 
+def test_search_timeout_inside_st_isvalid_is_reported_as_too_broad(db_session, mocker):
+    """PostGIS raises a generic GEOS error if the timeout fires in ST_IsValid."""
+    from math import cos, pi, sin
+    from sqlalchemy import func, text
+    from application.data_access.entity_queries import (
+        EntitySearchTooBroad,
+        _fetch_with_search_timeout,
+    )
+
+    # A valid but jagged polygon, which takes far longer than the timeout to check.
+    size = 20_000
+    ring = [
+        (
+            (1 + i % 2 * 0.5) * cos(2 * pi * i / size),
+            (1 + i % 2 * 0.5) * sin(2 * pi * i / size),
+        )
+        for i in range(size)
+    ]
+    ring.append(ring[0])
+    wkt = f"POLYGON(({','.join(f'{x} {y}' for x, y in ring)}))"
+    settings = mocker.Mock(
+        ENTITY_SEARCH_STATEMENT_TIMEOUT_MS=200, DB_STATEMENT_TIMEOUT_MS=60000
+    )
+    mocker.patch(
+        "application.data_access.entity_queries.get_settings", return_value=settings
+    )
+    query = db_session.query(func.ST_IsValid(func.ST_GeomFromText(wkt, 4326)))
+    with pytest.raises(EntitySearchTooBroad) as raised:
+        _fetch_with_search_timeout(db_session, query)
+    assert "GEOS isvalid() threw an error!" in str(raised.value.__cause__.orig)
+    assert db_session.execute(text("SELECT 1")).scalar() == 1
+    db_session.rollback()
+
+
 def test_capped_geojson_search_reports_count_and_cap_flag(
     test_data, client, exclude_middleware, mocker
 ):
