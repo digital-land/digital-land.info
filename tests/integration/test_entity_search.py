@@ -671,6 +671,30 @@ def test_search_timeout_is_reported_and_session_stays_usable(db_session, mocker)
     db_session.rollback()
 
 
+def test_search_timeout_inside_st_isvalid_is_reported_as_too_broad(db_session, mocker):
+    from sqlalchemy import func
+    from application.data_access.entity_queries import (
+        EntitySearchTooBroad,
+        _fetch_with_search_timeout,
+    )
+
+    mocker.patch(
+        "application.data_access.entity_queries.get_settings",
+        return_value=mocker.Mock(
+            ENTITY_SEARCH_STATEMENT_TIMEOUT_MS=200, DB_STATEMENT_TIMEOUT_MS=60000
+        ),
+    )
+    # A valid polygon that takes seconds to check.
+    n = 20_000
+    zigzag = ",".join(f"{i % 2 * n + i} {i % 2 * n - i}" for i in range(n))
+    polygon = func.ST_GeomFromText(f"POLYGON(({zigzag},0 {-2 * n},{-n} {-n},0 0))")
+    with pytest.raises(EntitySearchTooBroad) as raised:
+        _fetch_with_search_timeout(
+            db_session, db_session.query(func.ST_IsValid(polygon))
+        )
+    assert "GEOS isvalid() threw an error!" in str(raised.value.__cause__)
+
+
 def test_capped_geojson_search_reports_count_and_cap_flag(
     test_data, client, exclude_middleware, mocker
 ):
